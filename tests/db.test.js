@@ -127,6 +127,59 @@ test("createPoolOptions selects TLS and its CA for pg's effective host", () => {
   assert.equal(local.ssl, undefined);
 });
 
+test("createPoolOptions verifies the last host when local precedes Supabase", () => {
+  const options = createPoolOptions(
+    "postgres://user:password@localhost/postgres?host=localhost&host=db.example.supabase.co",
+  );
+  const client = new Client(options);
+
+  assert.equal(client.host, "db.example.supabase.co");
+  assert.deepEqual(options.ssl, { rejectUnauthorized: true, ca: supabaseCa });
+  assert.deepEqual(client.ssl, options.ssl);
+});
+
+test("createPoolOptions leaves the last host local when Supabase precedes it", () => {
+  const options = createPoolOptions(
+    "postgres://user:password@db.example.supabase.co/postgres?host=db.example.supabase.co&host=localhost",
+  );
+  const client = new Client(options);
+
+  assert.equal(client.host, "localhost");
+  assert.equal(options.ssl, undefined);
+  assert.equal(client.ssl, false);
+});
+
+test("createPoolOptions falls back to the URL hostname when the last host is empty", () => {
+  for (const hostname of ["db.example.supabase.co", "localhost", "[::1]"]) {
+    const options = createPoolOptions(
+      `postgres://user:password@${hostname}/postgres?host=ignored.example.com&host=`,
+    );
+    const client = new Client(options);
+
+    assert.equal(client.host, hostname.replace(/^\[(.+)\]$/, "$1"));
+    if (hostname === "localhost") {
+      assert.equal(options.ssl, undefined);
+      assert.equal(client.ssl, false);
+    } else {
+      const expected = hostname.endsWith(".supabase.co")
+        ? { rejectUnauthorized: true, ca: supabaseCa }
+        : { rejectUnauthorized: true };
+      assert.deepEqual(options.ssl, expected);
+      assert.deepEqual(client.ssl, expected);
+    }
+  }
+});
+
+test("remote URL direct TLS negotiation cannot drop the bundled CA in pg", () => {
+  const options = createPoolOptions(
+    "postgres://user:password@db.example.supabase.co/postgres?sslnegotiation=direct",
+  );
+  const client = new Client(options);
+
+  assert.equal(new URL(options.connectionString).searchParams.has("sslnegotiation"), false);
+  assert.deepEqual(client.ssl, { rejectUnauthorized: true, ca: supabaseCa });
+});
+
 test("getPool warns once per insecure pool creation and never for verified TLS", async (t) => {
   const warning = t.mock.method(console, "warn", () => {});
   const store = globalThis.__bugReporterDbStore;

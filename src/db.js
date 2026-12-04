@@ -336,8 +336,10 @@ function isSupabaseHost(connectionUrl) {
 function getConnectionHostname(connectionUrl) {
   try {
     const parsed = new URL(connectionUrl);
-    // Match pg's host query-parameter precedence when choosing TLS and its CA.
-    return (parsed.searchParams.get("host") || parsed.hostname).toLowerCase();
+    // Match pg's last host query value and URL hostname fallback for TLS/CA selection.
+    const hostname = parsed.searchParams.getAll("host").at(-1) ||
+      parsed.hostname.replace(/^\[(.+)\]$/, "$1");
+    return hostname.toLowerCase();
   } catch {
     return "";
   }
@@ -353,7 +355,7 @@ function normalizeConnectionUrl(connectionUrl) {
 
     // pg gives URL TLS settings precedence over the explicit ssl object.
     // Keep certificate verification and CA selection under application control.
-    for (const name of ["sslmode", "ssl", "sslcert", "sslkey", "sslrootcert"]) {
+    for (const name of ["sslmode", "ssl", "sslcert", "sslkey", "sslrootcert", "sslnegotiation"]) {
       parsed.searchParams.delete(name);
     }
 
