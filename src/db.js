@@ -1,4 +1,12 @@
+import { readFileSync } from "node:fs";
 import { Pool } from "pg";
+import { createLogger } from "./logger.js";
+
+const SUPABASE_CA_PEM = readFileSync(
+  new URL("../certs/supabase-prod-ca-2021.pem", import.meta.url),
+  "utf8",
+);
+const logger = createLogger();
 
 export class DatabaseNotConfiguredError extends Error {
   constructor() {
@@ -40,7 +48,13 @@ export function getPool(config) {
   if (!globalStore.pool || globalStore.connectionUrl !== connectionUrl) {
     globalStore.connectionUrl = connectionUrl;
     globalStore.schemaReady = null;
-    globalStore.pool = new Pool(createPoolOptions(connectionUrl, config.database));
+    const options = createPoolOptions(connectionUrl, config.database);
+    globalStore.pool = new Pool(options);
+    if (options.ssl?.rejectUnauthorized === false) {
+      logger.warn(
+        "Postgres TLS certificate verification is disabled by DATABASE_SSL_REJECT_UNAUTHORIZED=false. Use this emergency opt-out only temporarily.",
+      );
+    }
   }
 
   return globalStore.pool;
@@ -55,11 +69,13 @@ export function createPoolOptions(connectionUrl, databaseConfig = {}) {
   }
 
   const ssl = {
-    rejectUnauthorized: Boolean(databaseConfig.sslRejectUnauthorized),
+    rejectUnauthorized: databaseConfig.sslRejectUnauthorized !== false,
   };
 
   if (databaseConfig.sslCa) {
     ssl.ca = databaseConfig.sslCa;
+  } else if (isSupabaseHost(connectionUrl)) {
+    ssl.ca = SUPABASE_CA_PEM;
   }
 
   return {
@@ -309,11 +325,21 @@ function quoteIdentifier(identifier) {
 }
 
 function shouldUseSsl(connectionUrl) {
+  return !["localhost", "127.0.0.1"].includes(getConnectionHostname(connectionUrl));
+}
+
+function isSupabaseHost(connectionUrl) {
+  const hostname = getConnectionHostname(connectionUrl);
+  return hostname.endsWith(".supabase.com") || hostname.endsWith(".supabase.co");
+}
+
+function getConnectionHostname(connectionUrl) {
   try {
     const parsed = new URL(connectionUrl);
-    return !["localhost", "127.0.0.1"].includes(parsed.hostname);
+    // Match pg's host query-parameter precedence when choosing TLS and its CA.
+    return (parsed.searchParams.get("host") || parsed.hostname).toLowerCase();
   } catch {
-    return true;
+    return "";
   }
 }
 
@@ -325,9 +351,11 @@ function normalizeConnectionUrl(connectionUrl) {
   try {
     const parsed = new URL(connectionUrl);
 
-    // When pg sees sslmode=require in the URL, it can override the explicit
-    // TLS options we pass and reject pooled provider certificates.
-    parsed.searchParams.delete("sslmode");
+    // pg gives URL TLS settings precedence over the explicit ssl object.
+    // Keep certificate verification and CA selection under application control.
+    for (const name of ["sslmode", "ssl", "sslcert", "sslkey", "sslrootcert"]) {
+      parsed.searchParams.delete(name);
+    }
 
     return parsed.toString();
   } catch {

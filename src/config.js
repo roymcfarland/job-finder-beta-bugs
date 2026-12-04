@@ -81,13 +81,11 @@ export function getConfig(env = process.env) {
           env.POSTGRES_PRISMA_URL,
           env.POSTGRES_URL_NON_POOLING,
         ) || "",
-      // Hosted Postgres providers (Vercel/Neon/Supabase) often use pooled
-      // connection certs that fail strict verification, so we default to
-      // permissive TLS. Set DATABASE_SSL_REJECT_UNAUTHORIZED=true once you've
-      // pinned a CA bundle to enforce verification.
+      // Verify remote certificates by default. Supabase uses the bundled root
+      // CA unless DATABASE_SSL_CA overrides it; false is an emergency opt-out.
       sslRejectUnauthorized: parseBoolean(
         env.DATABASE_SSL_REJECT_UNAUTHORIZED,
-        false,
+        true,
       ),
       sslCa: env.DATABASE_SSL_CA?.trim() || "",
     },
