@@ -96,8 +96,8 @@ Set `REGISTRATION_INVITE_CODE` to a shared code distributed by the Atlas beta te
 | `AUTH_RATE_LIMIT_WINDOW_MS` | Auth rate limit window in milliseconds for both IP and per-account limits. | Optional | Local / Vercel |
 | `BUG_REPORT_NOTIFICATION_TO_EMAIL` | Recipient address for bug report notification emails. | One recipient address is required for report email notifications. | Local / Vercel |
 | `BUG_REPORT_TO_EMAIL` | Fallback recipient address for bug report notification emails. | Recipient address alternative | Local / Vercel |
-| `DATABASE_SSL_CA` | CA certificate supplied for remote Postgres TLS connections. | Optional | Local / Vercel |
-| `DATABASE_SSL_REJECT_UNAUTHORIZED` | Controls certificate verification for remote Postgres TLS connections. | Optional | Local / Vercel |
+| `DATABASE_SSL_CA` | Custom PEM CA for remote Postgres TLS; replaces the bundled Supabase Root 2021 CA used for `*.supabase.co` and `*.supabase.com` (including `*.pooler.supabase.com`). Other remote hosts use Node's default CA store when unset. | Optional | Local / Vercel |
+| `DATABASE_SSL_REJECT_UNAUTHORIZED` | Defaults to `true`: verifies remote Postgres certificates. Set `false` only as a temporary emergency opt-out; each insecure pool creation logs a warning. Local `localhost` and `127.0.0.1` connections continue without TLS. | Optional | Local / Vercel |
 | `HOST` | Server bind address and host for the base URL fallback. | Optional | Local / Vercel |
 | `NODE_ENV` | Application environment. Production mode changes registration, cookie, and email behavior. | Optional | Local / Vercel runtime |
 | `PASSWORD_MIN_LENGTH` | Minimum accepted password length. | Optional | Local / Vercel |
